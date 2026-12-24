@@ -1,0 +1,68 @@
+
+# Virtual environments
+venv/
+.venv/
+env/
+.venv-release-test/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE configuration
+.vscode/
+.idea/
+
+# Build and installer files
+build/
+dist/
+installer/
+*.spec
+*.iss
+platform-tools/
+
+# Credentials and secrets
+.env
+.env.*
+*.key
+*.pem
+*.dpapi
+credentials.json
+secrets.json
+settings.json
+
+# WhatsApp databases
+*.db
+*.db-*
+*.db.crypt*
+*.crypt14
+*.crypt15
+*.sqlite
+*.sqlite3
+
+# Backup files
+WhatsApp_Backups/
+Exported_Chats/
+WhatsApp_Export_*/
+backup_*/
+Database/
+Media/
+media_export_report.csv
+
+# Temporary files and logs
+*.tmp
+*.part
+*.log
+Logs/
+logs/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
