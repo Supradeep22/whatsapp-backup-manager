@@ -46,7 +46,7 @@ class BackupService:
 
         progress(0.03, "Detecting Android device...")
 
-        device_id = adb.reuire_single_device()
+        device_id = adb.require_single_device()
 
         model = adb.get_device_model(device_id)
 
