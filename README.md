@@ -1,9 +1,18 @@
 
 # WhatsApp Backup Manager
 
-A Python-based desktop application that automates the local backup of WhatsApp conversations and media files from Android devices to Windows computers.
+A Python-based desktop application that automates the local backup
+of WhatsApp conversations and media files from Android devices
+to Windows computers.
 
-The application retrieves encrypted WhatsApp backup databases through Android Debug Bridge (ADB), decrypts them using a user-provided encryption key, and exports conversations and media into an organized local directory.
+The application supports WhatsApp, WhatsApp Business, and
+WhatsApp Beta through a unified backup pipeline with
+variant-specific database discovery, media synchronization,
+secure encryption key storage, and independent backup archives.
+
+Encrypted WhatsApp backup databases are retrieved through
+Android Debug Bridge (ADB), decrypted using a user-provided
+encryption key, and exported into an organized local directory.
 
 ## Features
 
@@ -23,6 +32,32 @@ The application retrieves encrypted WhatsApp backup databases through Android De
 - Disk space verification
 - Privacy-conscious application logging
 - Automated testing using pytest
+- Support for WhatsApp, WhatsApp Business, and WhatsApp Beta
+- Application selection through an interactive GUI
+- Variant-specific Android package detection
+- Dynamic database and media directory discovery
+- Independent encryption key storage for each WhatsApp variant
+- Separate permanent backup archives for each variant
+- Automatic reuse of previously saved encryption keys
+- Persistent application selection and archive preferences
+- Backward compatibility with existing WhatsApp backups
+
+
+## Supported WhatsApp Variants
+
+| Application | Android Package | Local Backup Directory |
+|---|---|---|
+| WhatsApp | `com.whatsapp` | `WhatsApp_Backups` |
+| WhatsApp Business | `com.whatsapp.w4b` | `WhatsApp_Business_Backups` |
+| WhatsApp Beta | `com.whatsapp` | `WhatsApp_Beta_Backups` |
+
+Each variant maintains independent encryption key storage,
+backup archives, and archive preferences.
+
+WhatsApp Beta is a testing release of regular WhatsApp and
+shares its Android package and storage locations. Users must
+manually select the appropriate release channel in the application.
+
 
 ## Technologies Used
 
@@ -144,16 +179,50 @@ python gui_main.py
 
 ## How to Use
 
-1. Connect your Android phone to the computer.
-2. Launch the application.
-3. Select the parent directory where backups should be stored.
-4. Enter the WhatsApp encryption key when required.
-5. Click Start Backup.
-6. Wait for the backup process to finish.
+1. Connect your Android phone to the computer using a USB data cable.
+2. Enable and authorize USB debugging.
+3. Launch the application using `python gui_main.py`.
+4. Select the desired WhatsApp application from the dropdown:
+   - WhatsApp
+   - WhatsApp Business
+   - WhatsApp Beta
+5. Select the parent directory where backups should be stored.
+6. Enter the corresponding 64-character hexadecimal encryption
+   key if required.
+7. Click **Start Backup**.
+8. Wait for the backup process to complete.
+9. Review the final chat and media synchronization summary.
 
-The application automatically creates or locates the WhatsApp_Backups directory.
+If a valid encryption key is already stored for the selected
+application, it will be reused automatically.
 
-Subsequent backups update the existing archive rather than creating duplicate backup folders.
+Subsequent backups update the existing variant-specific archive
+rather than creating duplicate backup folders.
+
+## Backup Directory Structure
+
+The application maintains independent backup directories for
+each WhatsApp variant.
+
+```text
+Selected_Parent_Directory/
+├── WhatsApp_Backups/
+│   ├── Database/
+│   └── Exported_Chats/
+│
+├── WhatsApp_Business_Backups/
+│   ├── Database/
+│   └── Exported_Chats/
+│
+└── WhatsApp_Beta_Backups/
+    ├── Database/
+    └── Exported_Chats/
+```
+
+Each directory maintains its own database files, exported chats,
+media files, and archive synchronization records.
+
+Backup directories are created when required.
 
 ## Security and Privacy
 
@@ -162,6 +231,17 @@ Subsequent backups update the existing archive rather than creating duplicate ba
 - Private messages, encryption keys and personal media should never be uploaded to GitHub.
 - Exported conversations and decrypted databases remain readable on the local drive.
 - Users should protect their backup storage with appropriate access controls.
+- Encryption keys are stored independently for each WhatsApp variant.
+- Windows Data Protection API (DPAPI) protects locally stored
+  encryption keys.
+- Encryption keys are saved only after successful database
+  decryption and verification.
+- Switching between WhatsApp variants does not overwrite
+  another variant's stored encryption key or backup archive.
+- Existing regular WhatsApp credentials remain compatible
+  with the upgraded application.
+- Exported chats and decrypted databases remain readable locally
+  and should be stored in a protected location.
 
 ## Limitations
 
@@ -172,12 +252,43 @@ Subsequent backups update the existing archive rather than creating duplicate ba
 - Deleted or unavailable media files cannot be recovered.
 - Compatibility may vary depending on the WhatsApp version and Android device.
 - Tested on Google Pixel 6a; other Android models have not been extensively tested.
+- WhatsApp Beta shares the same Android package and storage
+  locations as regular WhatsApp.
+- Automatic detection of stable and beta release channels
+  is not currently supported.
+- Multiple accounts within a single WhatsApp installation,
+  cloned applications, and separate Android profiles are
+  not explicitly supported.
+- WhatsApp Business and Beta require a compatible local
+  CRYPT15 backup and the corresponding encryption key.
+- WhatsApp Business and actual Beta releases have not yet
+  undergone complete physical-device testing.
+
 
 ## Running Tests
 
 ```powershell
 python -m pytest tests/ -v
 ```
+
+## Testing Status
+
+| Component | Status |
+|---|---|
+| Regular WhatsApp Backup | Tested |
+| WhatsApp Business Backend | Automated Tests Passed |
+| WhatsApp Beta Backend | Automated Tests Passed |
+| Variant-Specific Key Isolation | Tested |
+| Independent Backup Directories | Tested |
+| Dynamic Database Discovery | Tested |
+| Dynamic Media Discovery | Tested |
+| Incremental Backup Synchronization | Tested |
+| WhatsApp Business Physical Device Backup | Pending |
+| WhatsApp Beta Physical Device Backup | Pending |
+
+Regular WhatsApp functionality has been tested on a Google Pixel 6a.
+Further physical-device testing is planned for WhatsApp Business
+and WhatsApp Beta.
 
 ## Future Improvements
 

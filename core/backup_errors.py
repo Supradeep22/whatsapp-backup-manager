@@ -1,6 +1,7 @@
 import errno
 import shutil
 import sqlite3
+import traceback
 
 
 class BackupCancelled(Exception):
@@ -49,6 +50,13 @@ def ensure_free_space(
 
 
 def get_error_message(error):
+
+    print("Exception type:", type(error).__name__)
+    print("Exception message:", str(error))
+    traceback.print_exception(type(error), error, error.__traceback__)
+
+    if isinstance(error, BackupCancelled):
+        return "cancelled", "The backup was cancelled."
 
     if isinstance(error, BackupCancelled):
         return "cancelled", "The backup was cancelled."

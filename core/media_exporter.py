@@ -1,6 +1,7 @@
 import csv
 import re
-
+import shlex
+from core.whatsapp_variant import WhatsAppVariant
 from pathlib import Path, PurePosixPath
 from collections import defaultdict, Counter
 from core.backup_errors import (
@@ -15,16 +16,15 @@ from core.media_checksum import (
 
 class MediaExporter:
 
-    MEDIA_ROOTS = [
-        "/sdcard/Android/media/com.whatsapp/WhatsApp/Media",
-        "/sdcard/WhatsApp/Media"
-    ]
+    MEDIA_ROOTS = list(WhatsAppVariant.WHATSAPP.media_roots)
 
-    def __init__(self, database_manager, adb_manager, device_id, transaction=None, cancel_check=None):
+    def __init__(self, database_manager, adb_manager, device_id, transaction=None, cancel_check=None, variant=WhatsAppVariant.WHATSAPP):
 
         self.db = database_manager
         self.adb = adb_manager
         self.device_id = device_id
+        self.variant = variant
+        self.media_roots = variant.media_roots
         self.transaction=transaction
         self.remote_files = set()
         self.relative_paths = defaultdict(set)
@@ -63,30 +63,24 @@ class MediaExporter:
         self.remote_files.clear()
         self.relative_paths.clear()
 
-        print("\nScanning WhatsApp media directory...")
+        print(f"\nScanning {self.variant.label} media directory...")
 
         available_roots = 0
 
-        for root in self.MEDIA_ROOTS:
+        for root in self.media_roots:
 
-            try:
-                self.adb.run_command(
-                    "-s", self.device_id,
-                    "shell", "test", "-d", root
-                )
-
-            except (BackupCancelled, InsufficientSpaceError):
-                raise
-
-            except RuntimeError:
+            if not self.adb.directory_exists(
+                self.device_id,
+                root
+            ):
                 continue
 
             available_roots += 1
 
             output = self.adb.run_command(
                 "-s", self.device_id,
-                "shell", "find", root,
-                "-type", "f",
+                "shell",
+                f"find {shlex.quote(root)} -type f",
                 timeout=300
             )
 
@@ -101,15 +95,17 @@ class MediaExporter:
 
                 self.relative_paths[relative].add(path)
 
-        if available_roots == 0:
-            raise RuntimeError(
-                "WhatsApp media directory not accessible."
-            )
+            if available_roots == 0:
 
-        print(
-            f"Found {len(self.remote_files):,} "
-            "files on the phone."
-        )
+                raise RuntimeError(
+                    f"{self.variant.label} media directory "
+                    "not accessible."
+                )
+
+            print(
+                f"Found {len(self.remote_files):,} "
+                "files on the phone."
+            )
 
     def resolve_media_path(self, file_path):
 
@@ -141,9 +137,16 @@ class MediaExporter:
 
         relative = None
 
-        known_prefixes = self.MEDIA_ROOTS + [
-            "Android/media/com.whatsapp/WhatsApp/Media",
-            "WhatsApp/Media",
+        known_prefixes = [
+            *self.media_roots,
+            *(
+                root.removeprefix("/sdcard/")
+                for root in self.media_roots
+            ),
+            *(
+                "/".join(PurePosixPath(root).parts[-2:])
+                for root in self.media_roots
+            ),
             "Media"
         ]
 

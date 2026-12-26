@@ -2,20 +2,21 @@ import os
 import re
 import tempfile
 from pathlib import Path
-
+from core.whatsapp_variant import WhatsAppVariant
 
 class KeyStore:
 
     VARIABLE_NAME = "WHATSAPP_BACKUP_KEY"
 
-    def __init__(self, path=None):
+    def __init__(self, path=None, variant=WhatsAppVariant.WHATSAPP):
 
+        self.variant = variant
         self.path = (
             Path(path)
             if path is not None
             else Path(os.environ["LOCALAPPDATA"])
             / "WhatsAppBackupManager"
-            / "backup_key.dpapi"
+            / variant.key_filename
         )
 
     @staticmethod
@@ -109,7 +110,11 @@ class KeyStore:
 
             except FileNotFoundError:
 
-                legacy_key = self._read_legacy()
+                legacy_key = (
+                    self._read_legacy()
+                    if self.variant is WhatsAppVariant.WHATSAPP
+                    else None
+                )
 
                 if legacy_key:
                     return self.normalize_key(legacy_key)
@@ -161,7 +166,8 @@ class KeyStore:
 
             # Remove the old plaintext key only after
             # secure storage succeeds.
-            self._remove_legacy()
+            if self.variant is WhatsAppVariant.WHATSAPP:
+                self._remove_legacy()
 
         except Exception:
             raise OSError(
@@ -175,5 +181,9 @@ class KeyStore:
 
     def forget_key(self):
 
-        self._remove_legacy()
+        if self.variant is WhatsAppVariant.WHATSAPP:
+
+            self._remove_legacy()
+
         self.path.unlink(missing_ok=True)
+        

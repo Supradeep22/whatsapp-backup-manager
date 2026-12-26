@@ -1,32 +1,33 @@
 import re
+import shlex
 from pathlib import Path
 from tempfile import mkdtemp
 from datetime import datetime
+from core.whatsapp_variant import WhatsAppVariant
+from core.backup_errors import ADBError
 
 
 class BackupManager:
 
-    BACKUP_DIR = (
-        "/sdcard/Android/media/com.whatsapp/"
-        "WhatsApp/Databases"
-    )
+    BACKUP_DIR = WhatsAppVariant.WHATSAPP.database_roots[0]
 
     BACKUP_PATTERN = re.compile(
         r"msgstore(?:-\d{4}-\d{2}-\d{2}\.\d+)?"
         r"\.db\.crypt15"
     )
 
-    def __init__(self, adb_manager, device_id):
+    def __init__(self, adb_manager, device_id, variant = WhatsAppVariant.WHATSAPP):
         self.adb = adb_manager
         self.device_id = device_id
+        self.variant = variant
 
 
     def get_file_info(self, remote_path):
+
         output = self.adb.run_command(
             "-s", self.device_id,
-            "shell", "stat",
-            "-c", "%Y:%s",
-            remote_path
+            "shell",
+            f"stat -c %Y:%s {shlex.quote(remote_path)}"
         )
 
         timestamp, size = output.split(":")
@@ -37,19 +38,38 @@ class BackupManager:
         }
 
     def find_backups(self):
+        backup_dir = None
+
+        for root in self.variant.database_roots:
+
+            if self.adb.directory_exists(self.device_id, root):
+
+                backup_dir = root
+                break
+
+        if backup_dir is None:
+
+            raise ADBError(
+                "backup_missing",
+                f"No backup directory found for "
+                f"{self.variant.label}."
+                "Create a local backup on your phone first."
+            )
+
         output = self.adb.run_command(
             "-s", self.device_id,
-            "shell", "ls", "-1",
-            self.BACKUP_DIR
+            "shell",
+            f"ls -1 {shlex.quote(backup_dir)}"
         )
 
         backups = []
 
         for filename in output.splitlines():
-            if not self.BACKUP_PATTERN.fullmatch(filename):
+
+            if not  self.BACKUP_PATTERN.fullmatch(filename):
                 continue
 
-            remote_path = f"{self.BACKUP_DIR}/{filename}"
+            remote_path = f"{backup_dir}/{filename}"
 
             info = self.get_file_info(remote_path)
 
@@ -65,20 +85,23 @@ class BackupManager:
 
         return backups
 
-
     def get_latest_backup(self):
+
         backups = self.find_backups()
 
         if not backups:
-            raise RuntimeError(
-                "No full .crypt15 backup files found."
+
+            raise ADBError(
+                "backup_missing",
+                f"No full .crypt15 backup files found "
+                f"for {self.variant.label}."
             )
 
         return max(
             backups,
-            key = lambda backup: (
+            key=lambda backup: (
                 backup["timestamp"],
-                backup["filename"] == "mgstore.db.crypt15"
+                backup["filename"] == "msgstore.db.crypt15"
             )
         )
 

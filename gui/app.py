@@ -1,11 +1,11 @@
 import queue
 import threading
+from core.whatsapp_variant import WhatsAppVariant
 
 from core.backup_errors import (
     BackupCancelled,
     get_error_message
 )
-
 from core.app_logging import log_event
 
 from pathlib import Path
@@ -32,17 +32,30 @@ class WhatsAppBackupApp(ctk.CTk):
         super().__init__()
 
         self.title("WhatsApp Backup Manager")
-        self.geometry("760x720")
-        self.minsize(650, 680)
+        self.geometry("760x820")
+        self.minsize(650, 760)
 
-        self.key_store = KeyStore()
         self.settings_manager = SettingsManager()
         self.settings = self.settings_manager.load_settings()
+
+        try:
+            self.variant = WhatsAppVariant.from_label(
+                self.settings.get(
+                    "selected_variant",
+                    "WhatsApp"
+                )
+            )
+
+        except ValueError:
+
+            self.variant = WhatsAppVariant.WHATSAPP
+
+        self.key_store = KeyStore(variant=self.variant)
 
         self.events = queue.Queue()
 
         self.running = False
-        self.require_new_key = False
+        self.rejected_variants = set()
 
         self.create_widgets()
 
@@ -84,6 +97,35 @@ class WhatsAppBackupApp(ctk.CTk):
             expand=True,
             padx=25,
             pady=(0, 25)
+        )
+
+        ctk.CTkLabel(
+            self.container,
+            text="WhatsApp Application",
+            font=("Segoe UI", 15, "bold")
+        ).pack(
+            anchor="w",
+            padx=20,
+            pady=(20,8)
+        )
+
+        self.variant_selector = ctk.CTkOptionMenu(
+            self.container,
+            values=[
+                variant.label
+                for variant in WhatsAppVariant
+            ],
+            command=self.on_variant_changed,
+            height=38
+        )
+
+        self.variant_selector.set(
+            self.variant.label
+        )
+
+        self.variant_selector.pack(
+            fill="x",
+            padx=20
         )
 
         ctk.CTkLabel(
@@ -256,6 +298,23 @@ class WhatsAppBackupApp(ctk.CTk):
 
         self.update_location()
 
+    def on_variant_changed(self, label):
+
+        if self.running:
+            return
+
+        self.variant = WhatsAppVariant.from_label(label)
+
+        self.key_store = KeyStore(
+            variant=self.variant
+        )
+
+        self.key_entry.delete(0, "end")
+
+        self.update_key_status()
+
+        self.update_location()
+
     def browse_directory(self):
 
         selected = filedialog.askdirectory(
@@ -274,33 +333,54 @@ class WhatsAppBackupApp(ctk.CTk):
         parent = self.path_entry.get().strip()
 
         if not parent:
+            self.location_label.configure(
+                text=(
+                    f"{self.variant.archive_folder} "
+                    "will be located here."
+                )
+            )
             return
 
-        root = self.settings_manager.get_backup_root(
-            parent
-        )
+        root = self.settings_manager.get_backup_root(parent, self.variant)
 
-        self.location_label.configure(
-            text=f"Backup location: {root}"
-        )
+        self.location_label.configure(text=f"Backup location: {root}")
 
     def update_key_status(self):
+
+        if self.variant in self.rejected_variants:
+
+            self.key_status.configure(
+                text=(
+                    f"Enter the current "
+                    f"{self.variant.label} encryption key."
+                ),
+                text_color = "#fbbf24"
+            )
+
+            return
 
         saved_key = self.key_store.load_key()
 
         if saved_key:
 
             self.key_status.configure(
-                text="Encryption securely stored. Leave empty to reuse it.",
-                text_color="#4ade80"
+                text=(
+                    f"{self.variant.label} key securely stored. "
+                    "Leave empty to reuse it."
+                ),
+                text_color = "#4ade80"
             )
 
         else:
 
             self.key_status.configure(
-                text="No saved encryption key found.",
-                text_color="#fbbf24"
+                text=(
+                    f"No saved {self.variant.label} key found. "
+                    "Enter the encryption key."
+                ),
+                text_color = "#fbbf24"
             )
+
 
     def select_archive(self, backup_root):
 
@@ -310,9 +390,21 @@ class WhatsAppBackupApp(ctk.CTk):
             )
         )
 
-        previous = self.settings.get(
-            "archive_directory"
+        variant_archives = self.settings.get(
+            "variant_archives",
+            {}
         )
+
+        previous = (
+            variant_archives.get(self.variant.name)
+            if isinstance(variant_archives, dict)
+            else None
+        )
+
+        if not previous and self.variant is WhatsAppVariant.WHATSAPP:
+            previous = self.settings.get(
+                "archive_directory"
+            )
 
         if previous:
 
@@ -363,6 +455,7 @@ class WhatsAppBackupApp(ctk.CTk):
         self.browse_button.configure(state=state)
         self.path_entry.configure(state=state)
         self.key_entry.configure(state=state)
+        self.variant_selector.configure(state=state)
 
     def append_log(self, message):
 
@@ -393,15 +486,17 @@ class WhatsAppBackupApp(ctk.CTk):
 
         encryption_key = entered_key
 
-        if not encryption_key and not self.require_new_key:
+        if (not encryption_key and self.variant not in self.rejected_variants):
 
             encryption_key = self.key_store.load_key()
 
         if not encryption_key:
 
+            self.key_entry.focus_set()
+
             messagebox.showwarning(
                 "Missing encryption key",
-                "Please enter your encryption key."
+                f"Please enter your {self.variant.label} encryption key."
             )
 
             return
@@ -414,7 +509,8 @@ class WhatsAppBackupApp(ctk.CTk):
 
             backup_root = (
                 self.settings_manager.get_backup_root(
-                    parent
+                    parent,
+                    self.variant
                 )
             )
 
@@ -439,7 +535,8 @@ class WhatsAppBackupApp(ctk.CTk):
 
             self.settings_manager.save_settings(
                 parent,
-                archive_directory
+                archive_directory,
+                self.variant
             )
 
             self.settings = (
@@ -482,7 +579,8 @@ class WhatsAppBackupApp(ctk.CTk):
             args=(
                 backup_root,
                 archive_directory,
-                encryption_key
+                encryption_key,
+                self.variant
             ),
             daemon=True
         )
@@ -494,7 +592,8 @@ class WhatsAppBackupApp(ctk.CTk):
         self,
         backup_root,
         archive_directory,
-        encryption_key
+        encryption_key,
+        variant
     ):
 
         def progress(value, message):
@@ -514,7 +613,8 @@ class WhatsAppBackupApp(ctk.CTk):
                 archive_directory,
                 encryption_key,
                 progress,
-                cancel_event=self.cancel_event
+                cancel_event=self.cancel_event,
+                variant=variant
             )
 
             if not result.get("key_saved", True):
@@ -574,7 +674,7 @@ class WhatsAppBackupApp(ctk.CTk):
 
         self.finish_backup()
 
-        self.require_new_key = False
+        self.rejected_variants.discard(self.variant)
 
         self.update_key_status()
 
@@ -728,23 +828,15 @@ class WhatsAppBackupApp(ctk.CTk):
 
                 elif event_type == "key_error":
 
-                    self.require_new_key = True
+                    self.rejected_variants.add(self.variant)
 
                     self.finish_backup()
 
-                    self.key_status.configure(
-                        text="Enter the current encryption key.",
-                        text_color="#fbbf24"
-                    )
+                    self.update_key_status()
 
-                    self.status_label.configure(
-                        text="Encryption authentication failed."
-                    )
+                    self.status_label.configure(text="Encryption authentication failed.")
 
-                    messagebox.showerror(
-                        "Encryption key error",
-                        event[1]
-                    )
+                    messagebox.showerror("Encryption key error", event[1])
 
                 elif event_type == "error":
 

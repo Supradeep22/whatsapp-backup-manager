@@ -8,6 +8,7 @@ from core.decryptor import WhatsAppDecryptor
 from core.database_manager import DatabaseManager
 from core.chat_extractor import ChatExtractor
 from core.chat_exporter import ChatExporter
+from core.whatsapp_variant import WhatsAppVariant
 from core.media_exporter import MediaExporter
 from core.key_store import KeyStore
 from core.backup_errors import ensure_free_space
@@ -34,7 +35,8 @@ class BackupService:
         encryption_key,
         progress,
         transaction,
-        cancel_check
+        cancel_check,
+        variant=WhatsAppVariant.WHATSAPP
     ):
 
         adb = ADBManager(cancel_check=cancel_check)
@@ -47,6 +49,8 @@ class BackupService:
         progress(0.03, "Detecting Android device...")
 
         device_id = adb.require_single_device()
+
+        adb.require_package(device_id, variant)
 
         model = adb.get_device_model(device_id)
 
@@ -72,11 +76,12 @@ class BackupService:
             dir=transaction.work_dir
         ) as temp_directory:
 
-            progress(0.10, "Finding latest backup...")
+            progress(0.10, f"Finding latest {variant.label} backup...")
 
             backup_manager = BackupManager(
                 adb,
-                device_id
+                device_id,
+                variant=variant
             )
 
             latest_backup = (
@@ -126,7 +131,7 @@ class BackupService:
 
             try:
 
-                KeyStore().save_key(encryption_key)
+                KeyStore(variant=variant).save_key(encryption_key)
 
             except OSError:
 
@@ -200,7 +205,8 @@ class BackupService:
                     adb,
                     device_id,
                     transaction=transaction,
-                    cancel_check=cancel_check
+                    cancel_check=cancel_check,
+                    variant=variant
                 )
 
                 def hash_progress(current, total):
@@ -282,7 +288,8 @@ class BackupService:
         archive_directory,
         encryption_key,
         progress,
-        cancel_event=None
+        cancel_event=None,
+        variant=WhatsAppVariant.WHATSAPP
     ):
 
         backup_root = Path(backup_root).resolve()
@@ -318,7 +325,8 @@ class BackupService:
                     encryption_key,
                     checked_progress,
                     transaction,
-                    cancel_check
+                    cancel_check,
+                    variant=variant
                 )
 
                 cancel_check()

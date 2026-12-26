@@ -133,6 +133,36 @@ class ADBManager:
 
         return devices
 
+    def require_package(self, device_id, varient):
+
+        output = self.run_command(
+            "-s", device_id,
+            "shell",  "pm", "list", "packages",
+            varient.package
+        )
+
+        if f"package:{varient.package}" not in output.splitlines():
+
+            raise ADBError(
+                "app_missing",
+                f"{varient.label} is not installed "
+                "on the connected phone."
+            )
+
+    def directory_exists(self, device_id, remote_path):
+
+        command = (
+            f"if test -d {shlex.quote(remote_path)};"
+            "then echo present; fi"
+        )
+
+        output = self.run_command(
+            "-s", device_id,
+            "shell", command
+        )
+
+        return output == "present"
+    
     def get_device_model(self, device_id):
         return self.run_command(
             "-s", device_id,
